@@ -81,11 +81,15 @@ T=$(token "$LJ" /librarian/checkout)
 check "select member at desk"       302 "$(status -b "$LJ" --data-urlencode "csrfToken=$T" -d action=selectMember -d "memberNo=$MEMBER_NO" "$BASE/librarian/checkout")"
 check "lend copy"                   302 "$(status -b "$LJ" --data-urlencode "csrfToken=$T" -d action=borrow -d "barcode=$BARCODE" "$BASE/librarian/checkout")"
 check "lend same copy again -> 409" 409 "$(status -b "$LJ" --data-urlencode "csrfToken=$T" -d action=borrow -d "barcode=$BARCODE" "$BASE/librarian/checkout")"
+DESK=$(curl -s -b "$LJ" "$BASE/librarian/checkout")
+check "desk shelf shows the gap"    1 "$(echo "$DESK" | grep -c "class=\"spine on-loan\" href=\"[^\"]*/catalog/book?id=$BOOK_ID#copy-$COPY_ID\"")"
 check "copy now ON_LOAN"            ON_LOAN "$(curl -s "$BASE/api/books/$BOOK_ID/copies" | grep -o '"status":"[A-Z_]*"' | head -1 | cut -d'"' -f4)"
 LOAN_ID=$(curl -s -b "$LJ" "$BASE/api/members/$MEMBER_ID/loans" | grep -o '"id":[0-9]*' | head -1 | cut -d: -f2)
 T=$(token "$LJ" /librarian/return)
 check "return (web)"                302 "$(status -b "$LJ" --data-urlencode "csrfToken=$T" -d "loanId=$LOAN_ID" "$BASE/librarian/return")"
 check "return again (web) is harmless" 302 "$(status -b "$LJ" --data-urlencode "csrfToken=$T" -d "loanId=$LOAN_ID" "$BASE/librarian/return")"
+check "return desk shelf: back in"  1 "$(curl -s -b "$LJ" "$BASE/librarian/return?book=$BOOK_ID" | grep -c "class=\"spine\" href=\"[^\"]*/catalog/book?id=$BOOK_ID#copy-$COPY_ID\"")"
+check "book page spine -> its row"  2 "$(curl -s "$BASE/catalog/book?id=$BOOK_ID" | grep -c -e "href=\"#copy-$COPY_ID\"" -e "id=\"copy-$COPY_ID\"")"
 check "copy AVAILABLE again"        AVAILABLE "$(curl -s "$BASE/api/books/$BOOK_ID/copies" | grep -o '"status":"[A-Z_]*"' | head -1 | cut -d'"' -f4)"
 check "member has exactly 1 loan"   1 "$(curl -s -b "$LJ" "$BASE/api/members/$MEMBER_ID/loans" | grep -o '"id":' | wc -l | tr -d ' ')"
 

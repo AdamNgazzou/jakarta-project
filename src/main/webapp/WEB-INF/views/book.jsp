@@ -21,7 +21,7 @@
 <c:choose>
     <c:when test="${empty copies}"><p class="empty">The library has no copy of this book yet.</p></c:when>
     <c:otherwise>
-        <lib:shelf copies="${copies}" cloth="${book.categoryId}" label="${book.title}"/>
+        <lib:shelf copies="${copies}" cloth="${book.categoryId}" label="${book.title}" rowsHere="true"/>
         <div class="table-wrap">
         <table>
             <thead><tr><th>Barcode</th><th>Status</th><th>Due back</th></tr></thead>

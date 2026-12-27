@@ -54,7 +54,8 @@
                 <tr>
                     <td class="code"><c:out value="${l.barcode}"/></td>
                     <td><a href="${pageContext.request.contextPath}/catalog/book?id=${l.bookId}"><c:out value="${l.bookTitle}"/></a></td>
-                    <td><a href="${pageContext.request.contextPath}/librarian/members/view?id=${l.memberId}"><c:out value="${l.memberName}"/></a></td>
+                    <td><a href="${pageContext.request.contextPath}/librarian/members/view?id=${l.memberId}"><c:out value="${l.memberName}"/></a>
+                        <span class="code muted"><c:out value="${l.memberNo}"/></span></td>
                     <td class="code"><c:out value="${l.borrowedAt.toLocalDate()}"/></td>
                     <td class="code"><c:out value="${l.dueDate}"/></td>
                     <td>

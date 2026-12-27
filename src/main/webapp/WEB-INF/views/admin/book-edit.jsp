@@ -11,7 +11,7 @@
     </div>
 </div>
 <c:if test="${not empty copies}">
-    <lib:shelf copies="${copies}" cloth="${book.categoryId}" label="${book.title}"/>
+    <lib:shelf copies="${copies}" cloth="${book.categoryId}" label="${book.title}" rowsHere="true"/>
 </c:if>
 <div class="split">
     <section>

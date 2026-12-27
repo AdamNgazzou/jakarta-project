@@ -61,11 +61,26 @@ The web UI works but looks like a generic grey admin page. The owner (Adem) aske
 
 **Resume here:** branch `feat/ui-bookcloth`.
 - Last proof: `mvn clean package` → 92 tests green.
-- Dev deploy: smoke test 37/37; crawl of 18 pages with no EL warnings; detector findings: none.
+- Dev deploy: smoke test 40/40 (3 new shelf checks); crawl with no EL warnings; detector findings: none.
 - Live XSS check: a book titled `<script>` is escaped on 4 pages.
 - Waits on: Adem's look in the browser.
 - Next: apply the feedback, mark the PR ready, merge.
 - Don't rerun: the Playwright screenshots. They crash the 6 GB WSL machine.
+
+## Review receipt (PR #1, round 1, head a4c0788)
+
+Reviewers: Claude (session) and Codex (gpt-6.2-sol, high), covering all 25 files. No GitHub comments.
+
+Accepted and fixed (all Recommended / Fix now):
+1. Dead spine links on the desk pages. Fix: `rowsHere` attribute, otherwise link to the book page row.
+2. Barcode overflow. Fix: clipped with an ellipsis; the full barcode stays in `title`, the aria-label and the table.
+3. Focus ring hidden on gaps, and ochre at 4.07:1. Fix: focus rule; ochre changed to #865a10 (5.2:1).
+4. Member numbers dropped from two tables. Fix: restored.
+5. `role=listitem` on links. Fix: removed; the container is `role=group`.
+6. The smoke test didn't check the shelf. Fix: 3 checks added (37 → 40).
+7. Docs. Fix: AI_USAGE row and README layout.
+
+Rejected: none. Codex's "Blocker" on (1) was downgraded to Recommended: a dead link, not a correctness or security fault.
 
 ## Decision log
 

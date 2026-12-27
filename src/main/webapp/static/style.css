@@ -31,7 +31,7 @@
   --cloth-0: #25365c;   /* navy     */
   --cloth-1: #6d2430;   /* oxblood  */
   --cloth-2: #3d5a2a;   /* moss     */
-  --cloth-3: #9a6a17;   /* ochre    */
+  --cloth-3: #865a10;   /* ochre (5.2:1 with the spine lettering) */
   --on-cloth: #f3eedf;
 
   /* State */
@@ -246,7 +246,7 @@ form.inline { display: inline; }
   writing-mode: vertical-rl; transform: rotate(180deg);
   font-family: var(--mono); font-size: .7rem; letter-spacing: .06em; white-space: nowrap;
 }
-.spine-code { margin-top: .55rem; }
+.spine-code { margin-top: .55rem; max-height: calc(var(--spine-h) - 3.6rem); overflow: hidden; text-overflow: ellipsis; }
 .spine-note { font-family: var(--sans); font-size: .62rem; font-weight: 700; letter-spacing: .14em; font-variant: all-small-caps; opacity: .9; margin-bottom: .55rem; }
 .cloth-0 { --cloth: var(--cloth-0); }
 .cloth-1 { --cloth: var(--cloth-1); }
@@ -259,6 +259,7 @@ form.inline { display: inline; }
   outline: 1px dashed #93a69a; outline-offset: -1px;
 }
 .spine.on-loan:hover { color: var(--out); }
+.spine:focus-visible, .spine.on-loan:focus-visible { outline: 2px solid var(--gilt-ink); outline-offset: 3px; }
 .spine.lost { filter: saturate(.25) brightness(.92); }
 .spine.lost::after {
   content: ""; position: absolute; inset: 0;
