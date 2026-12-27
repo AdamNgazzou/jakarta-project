@@ -1,6 +1,6 @@
 # UI redesign: "Bookcloth & spines". ExecPlan
 
-**Status and delivery (2026-12-27):** In progress on branch `feat/ui-bookcloth`. Base: `main` @ `d4604ee`.
+**Status and delivery (2026-12-27):** U1–U4 built and verified. U5 is done except the screenshot review: three WSL crashes happened while the headless browser ran next to WildFly, so Adem reviews in his own browser instead. Branch `feat/ui-bookcloth`, draft PR open.
 
 ## Purpose
 
@@ -57,9 +57,15 @@ The web UI works but looks like a generic grey admin page. The owner (Adem) aske
 
 ## Progress
 
-- [ ] U1 · [ ] U2 · [ ] U3 · [ ] U4 · [ ] U5
+- [x] U1 · [x] U2 · [x] U3 · [x] U4 · [~] U5 (visual review by Adem pending)
 
-**Resume here:** U1 on `feat/ui-bookcloth`.
+**Resume here:** branch `feat/ui-bookcloth`.
+- Last proof: `mvn clean package` → 92 tests green.
+- Dev deploy: smoke test 37/37; crawl of 18 pages with no EL warnings; detector findings: none.
+- Live XSS check: a book titled `<script>` is escaped on 4 pages.
+- Waits on: Adem's look in the browser.
+- Next: apply the feedback, mark the PR ready, merge.
+- Don't rerun: the Playwright screenshots. They crash the 6 GB WSL machine.
 
 ## Decision log
 
@@ -68,7 +74,9 @@ The web UI works but looks like a generic grey admin page. The owner (Adem) aske
 
 ## Surprises and discoveries
 
-None yet.
+- The WSL machine (5.7 GB) crashed three times when a heavy process ran next to WildFly: the Maven build, an image pull, then headless Chromium. Fix: Maven capped at `-Xmx768m` in a 2 GB container; WildFly containers given `mem_limit: 1536m`. Screenshots are dropped in favour of a manual browser review.
+- The design detector flagged a thick border on the rounded shelf. The shelf board is now a background band.
+- After a forward, the current-page highlight must read `jakarta.servlet.forward.request_uri`, because `requestURI` is the JSP path.
 
 ## Outcomes and retrospective
 
