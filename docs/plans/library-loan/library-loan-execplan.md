@@ -1,6 +1,6 @@
 # Library Loan Management — ExecPlan
 
-**Status and delivery (2026-12-27):** Planned. Nothing built yet. Workspace `/home/lenovo/projet-jakarta` (empty, not yet a git repo).
+**Status and delivery (2026-12-27):** U1–U9 built and verified (92 tests green; dev and PostgreSQL deployments pass the 37-check smoke test from a fresh clone). Open: Adem's review, filling in `AI_USAGE.md`, and the `final-submission` tag (left to Adem on purpose, see Outcomes).
 
 ## Purpose
 
@@ -151,15 +151,51 @@ Each unit ends with a commit and leaves the app buildable. Every proof listed is
 
 ## Progress
 
-- [ ] U1 · [ ] U2 · [ ] U3 · [ ] U4 · [ ] U5 · [ ] U6 · [ ] U7 · [ ] U8 · [ ] U9
+- [x] U1 · [x] U2 · [x] U3 · [x] U4 · [x] U5 · [x] U6 · [x] U7 · [x] U8 · [x] U9 (docs done; tag left to Adem)
 
-**Resume here:** start U1. No branch yet (repo not initialised). Last proof: none.
+**Resume here:** branch `main`, last commit "Add request collection, SQL bind log, time zone and documentation".
+- Last proof: `./mvn-docker.sh clean package` → 92 tests, BUILD SUCCESS.
+- A fresh clone in /tmp ran dev and prod: smoke test 37/37 on both, 0 ERROR lines in the server log.
+- Waits on: Adem's review and filling in AI_USAGE.md.
+- Next: tag `final-submission`.
+- Don't rerun: the prod rehearsal unless the code changes.
+
+### Appendix C pass (2026-12-27)
+- [x] `mvn clean package` succeeds from a clean checkout. Proof: a fresh `git clone` in /tmp, 92 tests, WAR built.
+- [x] The WAR deploys to a clean server and the main flow works. Proof: a clean WildFly 41 container, then `smoke-test.sh` 37/37.
+- [x] The production profile runs against PostgreSQL. Proof: `-Pprod` WAR, PostgreSQL 16, `validate` passed, smoke test 37/37.
+- [x] `hbm2ddl.auto` is not `update` in prod. It is `validate`.
+- [x] 7 entities and 4 relationships (each one-to-many with its many-to-one inverse) are mapped.
+- [x] Every query uses named parameters. Proof: grep of the repositories, `docs/sql-log.md`, `BookRepositoryIT` injection test.
+- [x] Login, logout and both roles work. Proof: smoke test and `SecurityFiltersTest`.
+- [x] Every protected operation is checked on the server, web and API. Proof: `Authz` in the services, 401/403 in `LoanApiTest` and the smoke test.
+- [x] CSRF protection is on every state-changing form: `CsrfFilter` checks every non-API POST. The API is JSON-only (415).
+- [x] Bad input produces a controlled message. Proof: 400 page and JSON, field errors, no stack trace (smoke test, `LoanApiTest`).
+- [x] The hard part has a test that fails if the implementation is removed. Proof: the mutation checks (see Surprises).
+- [x] `mvn test` passes.
+- [x] `docs/api.md` matches the actual responses: they were captured from the running server, and the `.http` sequence was replayed with curl with the same statuses.
+- [x] `PRODUCTION_CHECKLIST.md` is complete, with evidence.
+- [~] `AI_USAGE.md` exists. Adem still has to fill in the "What I changed" and "What I learned" columns.
+- [x] The README lets a classmate run the project: the fresh-clone run followed only the README commands.
+- [x] No credentials, `target/` or IDE files are committed. Proof: `.gitignore`, `deploy/.env` ignored, password grep.
+- [ ] Final commit tagged `final-submission`. Left to Adem.
 
 ## Surprises and discoveries
 
 - The course PDFs show no pom.xml, no PostgreSQL setup, no CLI deploy, no session-fixation fix and no error pages; those are filled with standard Jakarta EE 11 and recorded above.
 - Lab 4 uses persistence `version="3.1"`; the revision guide uses 3.2, which is correct for EE 11, so use 3.2.
 - `import.sql` doesn't run under `hbm2ddl=update`; seeding uses the `@Singleton @Startup` bean instead.
+- **Mutation check (U4):**
+  - With the conditional claim replaced by "read status, then UPDATE", 8 of 8 concurrent borrows of one copy succeeded and 20 of the 21 borrow tests failed.
+  - Without `returnedAt IS NULL`, 8 of 8 concurrent returns "succeeded" and the return test failed.
+  - Both checks were run on 2026-12-27, and the real code was restored afterwards.
+- WildFly's JSP engine doesn't resolve record components in EL. Fix: `ElConfigListener` registers `RecordELResolver`.
+- WildFly runs Hibernate in strict JPA compliance, so aliased `JOIN FETCH` is rejected. Fix: an entity graph in `LoanRepository`.
+- `SameSite` in `web.xml` `<cookie-config>` is ignored by Undertow. Fix: `WEB-INF/undertow-handlers.conf`.
+- Malformed JSON came back as 500, caught by `LoanApiTest`. Fix: `ProcessingExceptionMapper` → 400.
+- H2 under contention: the losing UPDATE waits for the row lock, then matches 0 rows, so no special exception translation was needed. The first run took 62 s once; later runs take about 4 s. The test PU uses `LOCK_TIMEOUT=5000`.
+- On PostgreSQL, 8 parallel `POST /api/loans` for one copy gave 1 × 201 and 7 × 409.
+- The user's shared `~/.m2` has root-owned folders from other projects, so `mvn-docker.sh` uses its own cache (`~/.cache/library-m2`).
 
 ## Decision log
 
@@ -172,4 +208,21 @@ Each unit ends with a commit and leaves the app buildable. Every proof listed is
 
 ## Outcomes and retrospective
 
-Not started.
+**Shipped:**
+- All units, U1 to U9.
+- 7 entities, 16 servlets, 5 filters, 4 JAX-RS resources and 4 exception mappers.
+- 92 tests: 22 concurrency, 9 transaction, 5 repository, 33 service unit, 15 REST, 8 filter.
+- Docker dev and prod deployments, a curl smoke test, an IntelliJ HTTP collection.
+- Every document R12 requires, plus `docs/sql-log.md`.
+
+**Not done:**
+- The stretch goals: reservation queue, fines, CSV import.
+- HTTPS. Documented as a limitation, with the `Secure` cookie step in the checklist.
+
+**Left to Adem on purpose:**
+1. Review the code until every line can be explained in the viva (checklist at the bottom of `AI_USAGE.md`).
+2. Fill in the two personal columns of `AI_USAGE.md`.
+3. Tag `final-submission` on the commit that is actually submitted.
+4. Export the README to PDF for the LMS.
+
+The tag was not created now because the brief asks for it on the *final* commit, and the AI usage log must be completed first. The brief also expects a commit history spread across the project window; that part is Adem's to manage.
