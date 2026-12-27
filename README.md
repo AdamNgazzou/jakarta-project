@@ -171,7 +171,8 @@ Base URL `http://localhost:8080/library/api`, JSON with DTOs. The full contract 
 ```
 Browser ──HTTP──▶ WildFly (Undertow)
                     │  filters, in web.xml order:
-                    │  RequestLogging → SecurityHeaders → ErrorHandling → Authentication(/librarian/*, /admin/*) → Csrf
+                    │  RequestLogging → SecurityHeaders → ErrorHandling
+                    │    → Authentication (/librarian/*, /admin/*) → Csrf
                     ▼
          ┌──────────────────────────┐        ┌────────────────────────────┐
          │ Servlet (web/*Servlet)   │        │ JAX-RS resource (rest/*)   │   ← HTTP translation only
