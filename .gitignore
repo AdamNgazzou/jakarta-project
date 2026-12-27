@@ -1,0 +1,23 @@
+# Build output
+target/
+*.war
+
+# IDE
+.idea/
+*.iml
+.vscode/
+*.swp
+
+# Local databases
+*.mv.db
+*.trace.db
+*.lock.db
+
+# Credentials / environment
+.env
+*.env
+!deploy/.env.example
+
+# OS
+.DS_Store
+Thumbs.db
