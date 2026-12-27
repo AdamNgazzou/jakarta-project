@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence https://jakarta.ee/xml/ns/persistence/persistence_3_2.xsd"
+             version="3.2">
+    <!-- DEVELOPMENT: H2 file database registered in WildFly as LibraryDS (deploy/dev/configure.cli) -->
+    <persistence-unit name="libraryPU" transaction-type="JTA">
+        <jta-data-source>java:jboss/datasources/LibraryDS</jta-data-source>
+        <class>com.course.library.model.Category</class>
+        <class>com.course.library.model.Book</class>
+        <class>com.course.library.model.Copy</class>
+        <class>com.course.library.model.Member</class>
+        <class>com.course.library.model.Loan</class>
+        <class>com.course.library.model.LoanPolicy</class>
+        <class>com.course.library.model.User</class>
+        <exclude-unlisted-classes>true</exclude-unlisted-classes>
+        <properties>
+            <property name="hibernate.hbm2ddl.auto" value="update"/>
+            <property name="hibernate.show_sql" value="true"/>
+            <property name="hibernate.format_sql" value="true"/>
+        </properties>
+    </persistence-unit>
+</persistence>

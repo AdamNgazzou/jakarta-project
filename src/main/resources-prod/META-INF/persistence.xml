@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence https://jakarta.ee/xml/ns/persistence/persistence_3_2.xsd"
+             version="3.2">
+    <!-- PRODUCTION: PostgreSQL registered in WildFly as LibraryProdDS (deploy/prod/configure.cli).
+         Credentials live in the server datasource (environment variables), never here.
+         The schema is created by deploy/prod/schema-postgresql.sql; Hibernate only validates it. -->
+    <persistence-unit name="libraryPU" transaction-type="JTA">
+        <jta-data-source>java:jboss/datasources/LibraryProdDS</jta-data-source>
+        <class>com.course.library.model.Category</class>
+        <class>com.course.library.model.Book</class>
+        <class>com.course.library.model.Copy</class>
+        <class>com.course.library.model.Member</class>
+        <class>com.course.library.model.Loan</class>
+        <class>com.course.library.model.LoanPolicy</class>
+        <class>com.course.library.model.User</class>
+        <exclude-unlisted-classes>true</exclude-unlisted-classes>
+        <properties>
+            <property name="hibernate.hbm2ddl.auto" value="validate"/>
+            <property name="hibernate.show_sql" value="false"/>
+        </properties>
+    </persistence-unit>
+</persistence>

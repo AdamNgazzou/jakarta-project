@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<persistence xmlns="https://jakarta.ee/xml/ns/persistence"
+             xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+             xsi:schemaLocation="https://jakarta.ee/xml/ns/persistence https://jakarta.ee/xml/ns/persistence/persistence_3_2.xsd"
+             version="3.2">
+    <!-- TESTS ONLY: in-memory H2, RESOURCE_LOCAL so tests manage transactions themselves.
+         Never shipped in the WAR (src/test/resources). -->
+    <persistence-unit name="testPU" transaction-type="RESOURCE_LOCAL">
+        <provider>org.hibernate.jpa.HibernatePersistenceProvider</provider>
+        <class>com.course.library.model.Category</class>
+        <class>com.course.library.model.Book</class>
+        <class>com.course.library.model.Copy</class>
+        <class>com.course.library.model.Member</class>
+        <class>com.course.library.model.Loan</class>
+        <class>com.course.library.model.LoanPolicy</class>
+        <class>com.course.library.model.User</class>
+        <exclude-unlisted-classes>true</exclude-unlisted-classes>
+        <properties>
+            <property name="jakarta.persistence.jdbc.driver" value="org.h2.Driver"/>
+            <property name="jakarta.persistence.jdbc.url" value="jdbc:h2:mem:librarytest;DB_CLOSE_DELAY=-1;LOCK_TIMEOUT=10000"/>
+            <property name="jakarta.persistence.jdbc.user" value="sa"/>
+            <property name="jakarta.persistence.jdbc.password" value=""/>
+            <property name="hibernate.hbm2ddl.auto" value="create-drop"/>
+            <property name="hibernate.show_sql" value="false"/>
+        </properties>
+    </persistence-unit>
+</persistence>
