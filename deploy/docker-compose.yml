@@ -1,0 +1,55 @@
+# Two ways to run the packaged WAR outside the IDE, each on a CLEAN WildFly 41 container.
+#
+#   Development (H2):        ./mvn-docker.sh clean package
+#                            docker compose -f deploy/docker-compose.yml --profile dev up --build
+#
+#   Production (PostgreSQL): cp deploy/.env.example deploy/.env   (then edit the passwords)
+#                            ./mvn-docker.sh clean package -Pprod
+#                            docker compose -f deploy/docker-compose.yml --profile prod up --build
+#
+# The app is then at http://localhost:8080/library/
+name: library
+
+services:
+  wildfly-dev:
+    profiles: ["dev"]
+    build: ./wildfly-dev
+    ports: ["8080:8080"]
+    environment:
+      LIBRARY_SEED_DEMO: "true"        # demo data + TEST accounts: development only
+    volumes:
+      - ../target/library.war:/opt/jboss/wildfly/standalone/deployments/library.war:ro
+      - h2data:/opt/jboss/wildfly/standalone/data
+
+  postgres:
+    profiles: ["prod"]
+    image: postgres:16
+    env_file: .env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./postgres/schema-postgresql.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  wildfly-prod:
+    profiles: ["prod"]
+    build: ./wildfly-prod
+    ports: ["8080:8080"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
+      DB_USER: ${POSTGRES_USER}
+      DB_PASSWORD: ${POSTGRES_PASSWORD}
+      LIBRARY_ADMIN_USERNAME: ${LIBRARY_ADMIN_USERNAME:-}
+      LIBRARY_ADMIN_PASSWORD: ${LIBRARY_ADMIN_PASSWORD:-}
+    volumes:
+      - ../target/library.war:/opt/jboss/wildfly/standalone/deployments/library.war:ro
+
+volumes:
+  h2data:
+  pgdata:
