@@ -9,5 +9,6 @@ exec docker run --rm \
   -v "$(pwd)":/app -w /app \
   -v "$M2":/var/maven/.m2 \
   -e MAVEN_CONFIG=/var/maven/.m2 \
+  -e MAVEN_OPTS="-Xmx768m" -m 2g \
   maven:3.9-eclipse-temurin-21 \
   mvn -B -Duser.home=/var/maven "$@"

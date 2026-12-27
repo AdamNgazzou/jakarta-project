@@ -216,10 +216,12 @@ form.inline { display: inline; }
 .shelf {
   --spine-h: 8.5rem;
   display: flex; align-items: flex-end; gap: 5px; flex-wrap: wrap;
-  padding: 1.1rem 1.1rem 0; margin: 0 0 1.25rem;
-  background: linear-gradient(#e4eae6, #dbe3de);
-  border: 1px solid var(--line); border-radius: 6px 6px 0 0;
-  border-bottom: 9px solid #6b5a43;              /* the shelf board */
+  padding: 1.1rem 1.1rem 9px; margin: 0 0 1.25rem;
+  /* the shelf board is a 9px wooden band drawn at the bottom of the background */
+  background:
+    linear-gradient(to top, #5f4f3a 0, #6f5d45 9px, transparent 9px),
+    linear-gradient(#e4eae6, #dbe3de);
+  border: 1px solid var(--line); border-radius: 6px;
   box-shadow: 0 6px 10px -6px rgba(22,33,28,.35);
   min-height: calc(var(--spine-h) + 1.1rem + 9px);
 }
