@@ -3,6 +3,7 @@ package com.course.library.web;
 import com.course.library.dto.LoanDTO;
 import com.course.library.dto.MemberDTO;
 import com.course.library.dto.SessionUser;
+import com.course.library.service.CatalogService;
 import com.course.library.service.CheckoutDesk;
 import com.course.library.service.LibraryException;
 import com.course.library.service.LoanService;
@@ -31,6 +32,9 @@ public class CheckoutServlet extends HttpServlet {
 
     @Inject
     private CheckoutDesk desk;
+
+    @Inject
+    private CatalogService catalogService;
 
     @Override
     protected void doGet(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
@@ -70,6 +74,12 @@ public class CheckoutServlet extends HttpServlet {
 
     private void show(HttpServletRequest req, HttpServletResponse resp) throws ServletException, IOException {
         req.setAttribute("desk", desk);
+        if (!desk.getLoansThisSession().isEmpty()) {
+            // the shelf of the book lent last: shows the copy that just left as a gap
+            Long bookId = desk.getLoansThisSession().get(0).bookId();
+            req.setAttribute("shelfBook", catalogService.getBook(bookId));
+            req.setAttribute("shelfCopies", catalogService.copiesOf(bookId));
+        }
         WebUtils.forward(req, resp, "librarian/checkout.jsp");
     }
 }

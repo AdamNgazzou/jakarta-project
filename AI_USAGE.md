@@ -25,6 +25,7 @@ I'm logging that use in full here, as the policy asks. My own review, changes an
 | 2026-12-27 | REST API | (same session) | Resources, DTOs, exception mappers, `http/library.http` | | |
 | 2026-12-27 | Deployment | (same session) | Docker images for WildFly dev and prod, PostgreSQL schema, `smoke-test.sh` | | |
 | 2026-12-27 | Tests | (same session) | 92 tests: concurrency, rollback, unit, REST, filters; mutation check of the hard part | | |
+| 2026-12-27 | UI redesign "Bookcloth & spines" | "Make the design really better" (librarian desk first, designer chooses the direction) | `PRODUCT.md`, new `style.css`, rail layout in `header.jsp`, spine shelf tag `WEB-INF/tags/shelf.tag`, restyled JSPs, shelf data in `CheckoutServlet`/`ReturnServlet`; reviewed by Codex (PR #1) and fixed | Chose the direction (bookcloth & spines) from the options shown | |
 | 2026-12-27 | Documentation | (same session) | README, `docs/api.md`, `docs/security.md`, `docs/sql-log.md`, this file's structure, `PRODUCTION_CHECKLIST.md` | | |
 
 ## Problems found while building (useful for the viva)

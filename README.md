@@ -60,7 +60,7 @@ What happens:
 - On first start, `DemoDataSeeder` loads the demo data.
 
 Optional checks:
-- `deploy/smoke-test.sh` drives the whole main flow over HTTP (37 checks).
+- `deploy/smoke-test.sh` drives the whole main flow over HTTP (40 checks).
 - `docker exec library-wildfly-dev-1 tail -f /opt/jboss/wildfly/standalone/log/sql.log` shows the SQL with bound parameters (`docs/sql-log.md`).
 
 Commands:
@@ -257,7 +257,8 @@ src/main/java/com/course/library/
     web/               servlets, filters, helpers
     rest/              JAX-RS application, resources, exception mappers
 src/main/resources-dev|prod/META-INF/persistence.xml
-src/main/webapp/       WEB-INF/views/*.jsp, web.xml, beans.xml, static/style.css
+src/main/webapp/       WEB-INF/views/*.jsp, WEB-INF/tags/shelf.tag (the spine shelf), web.xml, beans.xml,
+                       static/style.css (the whole visual system, plain CSS)
 src/test/              unit, integration (*IT) and REST tests; testPU persistence.xml
-PRODUCTION_CHECKLIST.md · AI_USAGE.md
+PRODUCTION_CHECKLIST.md · AI_USAGE.md · PRODUCT.md (who the UI is for, used for the redesign)
 ```

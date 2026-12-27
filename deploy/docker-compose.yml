@@ -15,6 +15,7 @@ services:
     profiles: ["dev"]
     build: ./wildfly-dev
     ports: ["8080:8080"]
+    mem_limit: 1536m                   # keeps the server from starving a small laptop
     environment:
       TZ: Africa/Tunis                 # the library's local time: due dates and "overdue" use this calendar
       LIBRARY_SEED_DEMO: "true"        # demo data + TEST accounts: development only
@@ -39,6 +40,7 @@ services:
     profiles: ["prod"]
     build: ./wildfly-prod
     ports: ["8080:8080"]
+    mem_limit: 1536m
     depends_on:
       postgres:
         condition: service_healthy
