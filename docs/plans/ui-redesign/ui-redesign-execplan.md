@@ -1,6 +1,6 @@
 # UI redesign: "Bookcloth & spines". ExecPlan
 
-**Status and delivery (2026-12-27):** U1–U4 built and verified. U5 is done except the screenshot review: three WSL crashes happened while the headless browser ran next to WildFly, so Adem reviews in his own browser instead. Branch `feat/ui-bookcloth`, draft PR open.
+**Status and delivery (2026-12-27):** Done. Merged into `main` via PR #1 after one review round (7 findings fixed). Adem approved the merge.
 
 ## Purpose
 
@@ -57,7 +57,7 @@ The web UI works but looks like a generic grey admin page. The owner (Adem) aske
 
 ## Progress
 
-- [x] U1 · [x] U2 · [x] U3 · [x] U4 · [~] U5 (visual review by Adem pending)
+- [x] U1 · [x] U2 · [x] U3 · [x] U4 · [x] U5
 
 **Resume here:** branch `feat/ui-bookcloth`.
 - Last proof: `mvn clean package` → 92 tests green.
@@ -95,4 +95,15 @@ Rejected: none. Codex's "Blocker" on (1) was downgraded to Recommended: a dead l
 
 ## Outcomes and retrospective
 
-Not started.
+**Shipped:**
+- The "Bookcloth & spines" visual system: buckram rail, spine shelf tag, stamps, desk layouts.
+- Every page restyled.
+- Shelf checks added to the smoke test.
+- Memory caps for the 6 GB machine.
+
+**Not done:**
+- Automated screenshots. Headless Chromium next to WildFly crashed the machine.
+
+**Follow-up for Adem:**
+- Look through the pages in a browser.
+- Fill in the personal columns of the redesign row in `AI_USAGE.md`.
