@@ -1,0 +1,137 @@
+### Library Loan Management: REST API collection (IntelliJ HTTP Client)
+# Run against the dev deployment (demo data): select the "dev" environment, then "Run All".
+# The client keeps the JSESSIONID cookie between requests, like a browser.
+# Each request asserts its expected status code; see docs/api.md for the contract.
+
+### 1. Public catalogue search -> 200
+GET {{base}}/api/books?q=patterns
+
+> {%
+    client.test("200 + results", () => {
+        client.assert(response.status === 200);
+        client.assert(response.body.length > 0);
+    });
+%}
+
+### 2. One book -> 200
+GET {{base}}/api/books/1
+
+> {% client.test("200", () => client.assert(response.status === 200)); %}
+
+### 3. Unknown book -> 404 with JSON error body
+GET {{base}}/api/books/999999
+
+> {%
+    client.test("404 JSON", () => {
+        client.assert(response.status === 404);
+        client.assert(response.body.status === 404);
+    });
+%}
+
+### 4. Copies of a book with their status -> 200
+GET {{base}}/api/books/1/copies
+
+> {% client.test("200", () => client.assert(response.status === 200)); %}
+
+### 5. Borrow without logging in -> 401
+POST {{base}}/api/loans
+Content-Type: application/json
+
+{"copyId": {{copyId}}, "memberId": {{memberId}}}
+
+> {% client.test("401", () => client.assert(response.status === 401)); %}
+
+### 6. Wrong password -> 401
+POST {{base}}/api/session
+Content-Type: application/json
+
+{"username": "{{username}}", "password": "wrong"}
+
+> {% client.test("401", () => client.assert(response.status === 401)); %}
+
+### 7. Log in as librarian -> 200 (sets the session cookie)
+POST {{base}}/api/session
+Content-Type: application/json
+
+{"username": "{{username}}", "password": "{{password}}"}
+
+> {% client.test("200", () => client.assert(response.status === 200)); %}
+
+### 8. Invalid body -> 400 with field errors
+POST {{base}}/api/loans
+Content-Type: application/json
+
+{"memberId": {{memberId}}}
+
+> {%
+    client.test("400 fields", () => {
+        client.assert(response.status === 400);
+        client.assert(response.body.fields.copyId !== undefined);
+    });
+%}
+
+### 9. Borrow a copy -> 201 + Location (remember the loan id)
+POST {{base}}/api/loans
+Content-Type: application/json
+
+{"copyId": {{copyId}}, "memberId": {{memberId}}}
+
+> {%
+    client.test("201", () => client.assert(response.status === 201));
+    client.global.set("loanId", response.body.id);
+%}
+
+### 10. Borrow the same copy again -> 409 (already on loan)
+POST {{base}}/api/loans
+Content-Type: application/json
+
+{"copyId": {{copyId}}, "memberId": {{memberId}}}
+
+> {% client.test("409", () => client.assert(response.status === 409)); %}
+
+### 11. The member's loans -> 200
+GET {{base}}/api/members/{{memberId}}/loans
+
+> {% client.test("200", () => client.assert(response.status === 200)); %}
+
+### 12. Overdue loans -> 200
+GET {{base}}/api/loans/overdue
+
+> {% client.test("200", () => client.assert(response.status === 200)); %}
+
+### 13. Return the loan -> 200, alreadyReturned = false
+PUT {{base}}/api/loans/{{loanId}}/return
+
+> {%
+    client.test("returned", () => {
+        client.assert(response.status === 200);
+        client.assert(response.body.alreadyReturned === false);
+    });
+%}
+
+### 14. Return it AGAIN -> 200, alreadyReturned = true (idempotent, nothing changes)
+PUT {{base}}/api/loans/{{loanId}}/return
+
+> {%
+    client.test("idempotent", () => {
+        client.assert(response.status === 200);
+        client.assert(response.body.alreadyReturned === true);
+    });
+%}
+
+### 15. Unknown loan -> 404
+PUT {{base}}/api/loans/999999/return
+
+> {% client.test("404", () => client.assert(response.status === 404)); %}
+
+### 16. Log out -> 204
+DELETE {{base}}/api/session
+
+> {% client.test("204", () => client.assert(response.status === 204)); %}
+
+### 17. After logout the session is gone -> 401
+GET {{base}}/api/loans/overdue
+
+> {% client.test("401", () => client.assert(response.status === 401)); %}
+
+### (equivalent curl commands are in docs/api.md)

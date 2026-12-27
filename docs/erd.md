@@ -41,6 +41,7 @@ erDiagram
         timestamp borrowed_at
         date due_date
         timestamp returned_at "null = open"
+        varchar checked_out_by
         varchar returned_by
         bigint version
     }
@@ -48,6 +49,7 @@ erDiagram
         bigint id PK
         int loan_days
         int max_active_loans
+        bigint version
     }
     USERS {
         bigint id PK
@@ -72,5 +74,6 @@ erDiagram
 ## Notes
 
 - `COPY.status` and `LOAN.returned_at` are the two columns the hard part's conditional updates test. See `docs/design-note.md`.
-- `version` columns support `@Version` optimistic locking on `Copy` and `Loan`.
+- `version` columns support `@Version` optimistic locking on `Copy`, `Loan` and `LoanPolicy`.
+- In PostgreSQL, a partial unique index `ux_loans_one_open_per_copy ON loans(copy_id) WHERE returned_at IS NULL` makes the database itself refuse a second open loan for the same copy (`deploy/postgres/schema-postgresql.sql`).
 - Table `users`, not `user`: `user` is a reserved word in PostgreSQL and H2.

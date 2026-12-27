@@ -2,4 +2,9 @@
 # Credentials here are H2's local defaults for a throwaway dev database, not a secret.
 embed-server --std-out=echo --server-config=standalone.xml
 data-source add --name=LibraryDS --jndi-name=java:jboss/datasources/LibraryDS --driver-name=h2 --connection-url="jdbc:h2:file:${jboss.server.data.dir}/library-dev;DB_CLOSE_ON_EXIT=FALSE" --user-name=sa --password=sa
+
+# SQL log with bound parameter values -> standalone/log/sql.log (development only)
+/subsystem=logging/periodic-rotating-file-handler=SQL_FILE:add(file={relative-to=jboss.server.log.dir, path=sql.log}, suffix=".yyyy-MM-dd", level=TRACE, named-formatter=PATTERN)
+/subsystem=logging/logger=org.hibernate.SQL:add(level=DEBUG, handlers=[SQL_FILE], use-parent-handlers=false)
+/subsystem=logging/logger=org.hibernate.orm.jdbc.bind:add(level=TRACE, handlers=[SQL_FILE], use-parent-handlers=false)
 stop-embedded-server

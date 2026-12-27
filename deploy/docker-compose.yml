@@ -16,6 +16,7 @@ services:
     build: ./wildfly-dev
     ports: ["8080:8080"]
     environment:
+      TZ: Africa/Tunis                 # the library's local time: due dates and "overdue" use this calendar
       LIBRARY_SEED_DEMO: "true"        # demo data + TEST accounts: development only
     volumes:
       - ../target/library.war:/opt/jboss/wildfly/standalone/deployments/library.war:ro
@@ -42,6 +43,7 @@ services:
       postgres:
         condition: service_healthy
     environment:
+      TZ: Africa/Tunis
       DB_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}
       DB_USER: ${POSTGRES_USER}
       DB_PASSWORD: ${POSTGRES_PASSWORD}

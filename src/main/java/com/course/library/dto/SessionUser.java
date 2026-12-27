@@ -1,6 +1,7 @@
 package com.course.library.dto;
 
 import com.course.library.model.User;
+import jakarta.json.bind.annotation.JsonbTransient;
 
 import java.io.Serializable;
 
@@ -14,11 +15,13 @@ public record SessionUser(Long id, String username, String role) implements Seri
         return new SessionUser(user.getId(), user.getUsername(), user.getRole());
     }
 
+    @JsonbTransient
     public boolean isAdmin() {
         return User.ROLE_ADMIN.equals(role);
     }
 
     /** Admins can do everything a librarian can. */
+    @JsonbTransient
     public boolean isStaff() {
         return User.ROLE_LIBRARIAN.equals(role) || User.ROLE_ADMIN.equals(role);
     }

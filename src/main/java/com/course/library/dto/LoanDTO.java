@@ -23,8 +23,4 @@ public record LoanDTO(Long id, Long copyId, String barcode, Long bookId, String 
                 loan.getBorrowedAt(), loan.getDueDate(), loan.getReturnedAt(),
                 loan.getCheckedOutBy(), loan.getReturnedBy(), open, overdue);
     }
-
-    public boolean isOverdue() {
-        return daysOverdue > 0;
-    }
 }
