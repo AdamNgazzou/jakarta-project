@@ -1,0 +1,52 @@
+# Builds the WAR and runs all tests on GitHub's machines, on every push and pull request.
+# When a release is published (e.g. tag "final-submission"), it also builds README.pdf and
+# attaches library.war + README.pdf to that release, built from exactly that tag.
+name: Build and test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  release:
+    types: [published]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+
+      - name: Build the WAR and run all tests (mvn clean package)
+        run: mvn -B clean package
+
+      - name: Keep the WAR and the test reports
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-war
+          path: |
+            target/library.war
+            target/surefire-reports/
+
+      - name: Build README.pdf
+        if: github.event_name == 'release'
+        run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libpango-1.0-0 libpangoft2-1.0-0 fonts-dejavu-core
+          pip install -q -r tools/readme-pdf/requirements.txt
+          python tools/readme-pdf/build.py README.md target/README.pdf
+
+      - name: Attach library.war and README.pdf to the release
+        if: github.event_name == 'release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ github.event.release.tag_name }}" target/library.war target/README.pdf --clobber

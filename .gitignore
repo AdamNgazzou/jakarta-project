@@ -21,3 +21,6 @@ target/
 # OS
 .DS_Store
 Thumbs.db
+
+# The ready-to-deploy WAR is kept on purpose for the submission
+!submission/library.war

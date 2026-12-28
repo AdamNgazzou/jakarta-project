@@ -1,265 +1,378 @@
 # Library Loan Management
 
-Jakarta EE 11 course project, Project 3. Author: **Adem Ngazzou**.
+[![Build and test](https://github.com/AdamNgazzou/jakarta-project/actions/workflows/build.yml/badge.svg)](https://github.com/AdamNgazzou/jakarta-project/actions/workflows/build.yml)
 
-## What it does
+Jakarta EE course project 2026, Project 3. Author: **Adem Ngazzou**.
 
-The department library used to track its books in a spreadsheet; this application replaces it.
-- **Visitors** search the catalogue by title, author or category, and see how many copies of each book are on the shelf.
-- **Librarians** register members, check physical copies out by barcode, process returns, and see every overdue loan on their dashboard.
-- **Admins** also manage books, copies, categories, staff accounts and the loan policy (loan period, maximum open loans).
+**Ready-to-use files** are in the [`submission/`](submission/) folder:
+- [`library.war`](submission/library.war): the application, ready to deploy on a WildFly server.
+- [`README.pdf`](submission/README.pdf): this document as a PDF.
 
-The hard part is that a *book* is a title while a *copy* is a physical object. Borrowing a copy is a single transaction, and returning one is idempotent. Both stay correct when two librarians act on the same copy at the same moment.
-
-It has a server-rendered web interface (servlets, JSP, JSTL) and a JSON REST API (JAX-RS). Both run over the same EJB service layer, with JPA on H2 in development and PostgreSQL in production.
-
-## Roles
-
-| Role | Account | Can do |
-|---|---|---|
-| Visitor | none | Search the catalogue, see a book's copies and their status |
-| Librarian (`LIBRARIAN`) | staff login | Register and look up members, see a member's loan history, check copies out, process returns, see overdue loans |
-| Admin (`ADMIN`) | staff login | Everything a librarian can, plus: add and edit books, add copies, mark copies lost, create categories, deactivate members, create and disable staff accounts, change the loan policy |
-
-Members (the borrowers) are records kept by staff; they don't log in. The brief doesn't ask for a member login.
-
-## Default accounts (development only)
-
-These are created only when `LIBRARY_SEED_DEMO=true`, which the dev setup does. They are **test credentials** and must never exist in production (see `PRODUCTION_CHECKLIST.md`).
-
-| Username | Password | Role |
-|---|---|---|
-| `librarian` | `librarian-test-pw` | LIBRARIAN |
-| `admin` | `admin-test-pw` | ADMIN |
-
-The demo data also includes 4 categories, 8 books, 19 copies and 3 members (`M-00001` to `M-00003`). Copy barcodes are the last four digits of the ISBN plus `-C1`, `-C2` and so on (for example `3610-C1`, a copy of *Design Patterns*).
+The same files are also attached to the [latest release](https://github.com/AdamNgazzou/jakarta-project/releases/latest).
 
 ---
 
-## Run it in development (H2)
+## 1. What the application does
 
-You need **Docker** (Docker Desktop, or Docker in WSL/Linux) and **git**. A JDK and Maven are optional: `mvn-docker.sh` runs Maven inside a container (JDK 21, Maven 3.9).
+1. A university department library used to track its books in a spreadsheet; this web application replaces it.
+2. **Visitors** can search the catalogue and see whether a copy of a book is on the shelf.
+3. **Librarians** lend copies to members, take them back, register members and see which loans are late.
+4. **Administrators** also manage the books, copies, categories, staff accounts and loan rules.
+5. The application stays correct even when two librarians act on the same copy at the very same moment: a copy is never lent twice, and a return is never counted twice.
+
+There are two ways to use it:
+- **Web pages**, for people in a browser.
+- **A REST API**, for programs. It sends and receives JSON data.
+
+Both use the same business code underneath, so the same rules apply everywhere.
+
+---
+
+## 2. Who can do what
+
+| Role | Needs an account? | What they can do |
+|---|---|---|
+| **Visitor** | No | Search books by title, author or category. See each copy and whether it is available. |
+| **Librarian** | Yes | Everything a visitor can do, plus: register and find members, see a member's loan history, lend a copy, take a copy back, see late loans. |
+| **Administrator** | Yes | Everything a librarian can do, plus: add and edit books, add copies, mark a copy as lost, create categories, deactivate members, create staff accounts, change the loan period and the loan limit. |
+
+Members (the people who borrow books) do **not** log in. Librarians manage them. The project brief does not ask for a member login.
+
+### Test accounts (development only)
+
+These accounts exist only in the development setup. They are for testing and must never exist on a real server.
+
+| Username | Password | Role |
+|---|---|---|
+| `librarian` | `librarian-test-pw` | Librarian |
+| `admin` | `admin-test-pw` | Administrator |
+
+The development setup also loads sample data:
+- 4 categories, 8 books and 19 copies;
+- 3 members, numbered `M-00001` to `M-00003`.
+
+A copy's barcode is the last 4 digits of its book's ISBN plus `-C1`, `-C2`, and so on. For example, `3610-C1` is the first copy of *Design Patterns*.
+
+---
+
+## 3. The main idea: books, copies and loans
+
+### A book is not a copy
+
+The library can own **4 copies** of the same book. The application stores:
+- the **book** (title, author, ISBN, category), once;
+- each **copy** (its own barcode), with a status: **available**, **on loan** or **lost**;
+- each **loan**: which copy, which member, the date it was lent, the date it is due back, and the date it was returned.
+
+### Lending a copy safely
+
+Lending happens in **3 steps**, inside one **transaction**: the database applies all 3 steps together, or none of them.
+
+1. Check that the member may borrow: their account is active and they have fewer loans than the limit.
+2. Mark the copy as **on loan**, but only if it is still **available**.
+3. Create the loan, with its due date.
+
+If step 3 fails, step 2 is cancelled too, so the copy never ends up "on loan" without a loan.
+
+**The tricky case:** two librarians click *Lend* for the same copy at the same moment.
+- A naive program first **reads** "available", then **writes** "on loan". Both librarians could read "available" before either writes, and the copy would be lent twice.
+- This application never does "read, then write". Step 2 is **one single database command** that checks and changes at the same time:
+
+  ```sql
+  UPDATE Copy SET status = ON_LOAN  WHERE id = :id  AND status = AVAILABLE
+  ```
+
+- The database lets only one of the two commands change the row. The first librarian gets "1 row changed" and the loan is created. The second gets "0 rows changed" and sees the message **"this copy is not available"**.
+
+### Returning a copy, even twice
+
+A return closes the loan with one command:
+
+```sql
+UPDATE Loan SET returnedAt = now  WHERE id = :id  AND returnedAt IS NULL
+```
+
+- The first return changes 1 row: the loan is closed and the copy goes back on the shelf.
+- A second return of the same loan (a double click, or a second librarian at the same moment) changes 0 rows. It is told **"already returned"** and nothing changes.
+
+Doing the same action twice with the same result is called **idempotent**.
+
+### How we know it works
+
+Automated tests start **8 librarians at the same time** (8 threads), all lending the same copy:
+- exactly **one** succeeds, and the other 7 are refused;
+- the same test with 8 simultaneous returns closes the loan exactly **once**.
+
+To prove the test really detects the problem, the safe command was temporarily replaced by the naive "read, then write" version. **All 8 lends then succeeded** and the test failed, as it should. On the real PostgreSQL database, 8 simultaneous requests also gave 1 success and 7 refusals.
+
+---
+
+## 4. Run the application on your computer (development)
+
+### What you need
+
+- **Docker**: Docker Desktop on Windows or Mac, or Docker on Linux.
+- **git**
+
+Java and Maven are **not** needed: the script `mvn-docker.sh` runs them inside Docker.
+
+### Steps
 
 ```bash
-git clone <repository-url> library && cd library
+# 1. Download the project
+git clone https://github.com/AdamNgazzou/jakarta-project.git
+cd jakarta-project
 
-# 1. Build the WAR (runs all tests): produces target/library.war
-./mvn-docker.sh clean package          # or, with JDK 21 + Maven installed: mvn clean package
+# 2. Build the application and run all 92 tests -> creates target/library.war
+./mvn-docker.sh clean package          # (if Java 21 and Maven are installed: mvn clean package)
 
-# 2. Start a clean WildFly 41 with an H2 datasource, and deploy the WAR
+# 3. Start a fresh WildFly server with the application on it
 docker compose -f deploy/docker-compose.yml --profile dev up --build -d
 
-# 3. Wait for "Deployed library.war" in the log, then open http://localhost:8080/library/
-docker logs -f library-wildfly-dev-1
+# 4. Wait about 30 seconds, then open in your browser:
+#    http://localhost:8080/library/
 ```
 
-What happens:
-- `deploy/wildfly-dev/Dockerfile` starts from the official `quay.io/wildfly/wildfly:41.0.0.Final-jdk21` image.
-- It runs `deploy/wildfly-dev/configure.cli`, which adds the datasource `java:jboss/datasources/LibraryDS` (an H2 file in the server's data directory) and the SQL log.
-- The WAR is mounted into `standalone/deployments` and auto-deployed.
-- On first start, `DemoDataSeeder` loads the demo data.
+To watch the server start: `docker logs -f library-wildfly-dev-1`. It is ready when the log shows `Deployed "library.war"`.
 
-Optional checks:
-- `deploy/smoke-test.sh` drives the whole main flow over HTTP (40 checks).
-- `docker exec library-wildfly-dev-1 tail -f /opt/jboss/wildfly/standalone/log/sql.log` shows the SQL with bound parameters (`docs/sql-log.md`).
+To stop it: `docker compose -f deploy/docker-compose.yml --profile dev down`. Add `-v` to also delete the test data.
 
-Commands:
-- **After a rebuild:** `docker compose -f deploy/docker-compose.yml --profile dev restart`
-- **Stop:** `docker compose -f deploy/docker-compose.yml --profile dev down`. Add `-v` to also delete the H2 data.
+**What this setup does:**
+- It starts the official **WildFly 41** server image, with nothing else installed.
+- It connects the application to an **H2** database, a small database stored in a single file.
+- It loads the sample data and the two test accounts.
 
-**Configuration (dev):** `src/main/resources-dev/META-INF/persistence.xml` defines unit `libraryPU` on `LibraryDS` with `hibernate.hbm2ddl.auto=update` and `show_sql=true`. Maven's default `dev` profile selects it.
+**Quick check:** `deploy/smoke-test.sh` clicks through the whole application automatically (logging in, lending, returning, the API) and reports **40 checks**.
 
-### Without Docker (plain WildFly zip, e.g. on Windows)
+### Without Docker (WildFly installed by hand, e.g. on Windows)
 
-1. Install JDK 21 and Maven, and download **WildFly 41.0.0.Final** from wildfly.org. Unzip it to a path without spaces.
-2. Configure the datasource once:
-   `<wildfly>/bin/jboss-cli.sh --file=deploy/wildfly-dev/configure.cli` (use `jboss-cli.bat` on Windows).
-3. Build and deploy: `mvn clean package`, then copy `target/library.war` to `<wildfly>/standalone/deployments/`.
-4. Set `LIBRARY_SEED_DEMO=true` in the environment and start the server with `<wildfly>/bin/standalone.sh` (or `standalone.bat`).
+1. Install Java 21 and Maven, then download **WildFly 41.0.0.Final** from wildfly.org and unzip it into a folder **without spaces** in its path.
+2. Create the database connection once:
+   `<wildfly>/bin/jboss-cli.sh --file=deploy/wildfly-dev/configure.cli` (on Windows: `jboss-cli.bat`).
+3. Build: `mvn clean package`. Then copy `target/library.war` into `<wildfly>/standalone/deployments/`.
+   You can also use the ready-made [`submission/library.war`](submission/library.war).
+4. Set the environment variable `LIBRARY_SEED_DEMO=true` (it loads the test data), then start `<wildfly>/bin/standalone.sh` (or `standalone.bat`).
 5. Open http://localhost:8080/library/
 
-## Run it in production (PostgreSQL)
+---
+
+## 5. Run it on a real server (production, with PostgreSQL)
+
+In production the application uses a **PostgreSQL** database instead of H2.
 
 ```bash
-# 1. Secrets: copy the template and choose real passwords (deploy/.env is git-ignored)
+# 1. Create your secrets file from the template, then edit the passwords in it
 cp deploy/.env.example deploy/.env
-#    edit POSTGRES_PASSWORD, LIBRARY_ADMIN_USERNAME, LIBRARY_ADMIN_PASSWORD
 
-# 2. Build with the production profile
+# 2. Build the production version
 ./mvn-docker.sh clean package -Pprod
 
-# 3. Start PostgreSQL 16 + a clean WildFly 41 configured for PostgreSQL
+# 3. Start PostgreSQL and a fresh WildFly server
 docker compose -f deploy/docker-compose.yml --profile prod up --build -d
-docker logs -f library-wildfly-prod-1        # wait for: Deployed "library.war"
 ```
 
-What happens:
-- **PostgreSQL** starts empty and runs `deploy/postgres/schema-postgresql.sql` once, which creates the tables, constraints and indexes.
-- **WildFly** (`deploy/wildfly-prod/`) gets the PostgreSQL JDBC driver as a module. It also gets the datasource `java:jboss/datasources/LibraryProdDS`, whose URL, user and password are `${env.DB_URL}`, `${env.DB_USER}` and `${env.DB_PASSWORD}`, read from the environment when the server starts. No credential is in the image or in git.
-- **Configuration (prod):** `src/main/resources-prod/META-INF/persistence.xml` (unit `libraryPU`) uses `hibernate.hbm2ddl.auto=validate`. Hibernate checks that the schema matches the entities and refuses to start if it doesn't; it never changes the schema. `show_sql=false`.
-- **First admin:** on an empty `users` table, the app creates one admin from `LIBRARY_ADMIN_USERNAME` and `LIBRARY_ADMIN_PASSWORD`.
+**What is different from development:**
 
-After the first start:
-1. Log in as that admin at http://localhost:8080/library/login.
-2. Create named staff accounts under *Staff*.
-3. Disable the bootstrap account, remove the two variables from `deploy/.env`, and restart.
+| | Development | Production |
+|---|---|---|
+| Database | H2 (one file) | PostgreSQL 16 |
+| Database tables | created automatically | created once by `deploy/postgres/schema-postgresql.sql` |
+| Can the app change the tables? | yes (`update`) | **no** (`validate`): it only checks the tables match, and refuses to start if they don't |
+| Passwords | test values | read from environment variables in `deploy/.env`, which is **never** stored in git |
+| Test accounts and sample data | yes | **no**. One administrator is created from `deploy/.env` on the first start. |
 
-No demo data and no test accounts are created in production.
+**After the first start:**
+1. Log in as that administrator.
+2. Create real staff accounts on the *Staff accounts* page.
+3. Disable the first administrator account.
 
-To check a deployment end to end, run the smoke test with its accounts:
-
-```bash
-deploy/smoke-test.sh http://localhost:8080/library <librarian> <password> <admin> <password>
-```
-
-**Backup and restore** are covered in `PRODUCTION_CHECKLIST.md`.
+The full list of production checks, including database **backup and restore**, is in [`PRODUCTION_CHECKLIST.md`](PRODUCTION_CHECKLIST.md).
 
 **Without Docker:**
-1. Create the database and apply `deploy/postgres/schema-postgresql.sql` with `psql`.
-2. Download `postgresql-42.7.15.jar` and change the `--resources=` path in `deploy/wildfly-prod/configure.cli` to point at it.
+1. Create the tables with `psql -f deploy/postgres/schema-postgresql.sql`.
+2. Download the PostgreSQL driver `postgresql-42.7.15.jar` and change the path in `deploy/wildfly-prod/configure.cli` to point at it.
 3. Run that script with `jboss-cli`.
-4. Export `DB_URL`, `DB_USER` and `DB_PASSWORD`.
-5. Deploy the `-Pprod` WAR as in development.
+4. Set the variables `DB_URL`, `DB_USER` and `DB_PASSWORD`.
+5. Deploy the production WAR.
 
-## Run the tests
+---
+
+## 6. Tests
 
 ```bash
 ./mvn-docker.sh test          # or: mvn test
 ```
 
-This runs 92 tests in about 40 seconds. No server or external database is needed: integration tests use an in-memory H2 (`src/test/resources/META-INF/persistence.xml`, unit `testPU`, RESOURCE_LOCAL). Surefire runs both `*Test` and `*IT` classes, and the reports land in `target/surefire-reports/`.
+This runs **92 automatic tests** in about 40 seconds. No server or database needs to be running: the database tests use a temporary **in-memory H2 database**. The tests also run on GitHub after every change (the green **Build and test** badge at the top of this page).
 
-| Test class | What it protects |
+| Test class | What it checks, in one sentence |
 |---|---|
-| `LoanConcurrencyIT` | **The hard part under concurrency.** 2 threads (repeated 20 times) and then 8 threads borrow the same copy for different members: exactly one wins and the rest get `CopyNotAvailableException`. 8 threads return the same loan: it is closed exactly once and the copy is AVAILABLE. |
-| `LoanTransactionIT` | Borrow is one transaction: when the loan insert fails, the copy claim is rolled back. Also covers sequential double return, re-borrowing a returned copy, the loan limit, deactivated members, lost copies, unknown ids, and overdue dates (due today is not overdue). |
-| `BookRepositoryIT` | The catalogue JPQL against a real database: case-insensitive title and author search, category filter, copy counts that ignore lost copies, and search text treated as a parameter rather than SQL. |
-| `LoanServiceTest` | Borrow and return rules with mocked repositories: the claim happens before the loan insert, a conflict creates no loan, a refused member never touches the copy, 401/403, validation, idempotent return. |
-| `AuthServiceTest` | Login: correct, wrong and unknown credentials, disabled accounts, blank input, and BCrypt with a random salt and cost 12. |
-| `CatalogServiceTest` | Admin-only catalogue changes, field-level validation messages, duplicate ISBN and barcode → 409, a copy on loan can't be marked lost. |
-| `MemberServiceTest` | Member numbers built from the id, email normalisation, duplicate email → 409, invalid email, admin-only deactivation. |
-| `UserAdminServiceTest` | Only a BCrypt hash is stored, a taken username → 409, password and role rules, an admin can't disable their own account. |
-| `LoanApiTest` | The loans and members API through a real JAX-RS runtime (RESTEasy in-memory) with JSON-B and our exception mappers: 201 + Location, 400, 401, 403, 404, 409, 415, malformed JSON → 400, 500 without details, idempotent PUT. |
-| `BookApiTest` | The public catalogue API: query parameters, JSON shape, 404 body. |
-| `SecurityFiltersTest` | CSRF filter (missing, wrong or sessionless token → 403; matching token passes) and the login/role filter (anonymous → login, librarian on `/admin/*` → 403). |
-
-**Mutation check of the hard part.** The concurrency test was confirmed to fail when the protection is removed:
-- Replacing the conditional `UPDATE ... WHERE status = AVAILABLE` with "read the status, then write" made all 8 concurrent borrows succeed, and 20 of the 21 borrow tests failed.
-- Removing `WHERE returnedAt IS NULL` made all 8 concurrent returns "succeed".
-
-## API summary
-
-Base URL `http://localhost:8080/library/api`, JSON with DTOs. The full contract with real responses is in **`docs/api.md`**, and a runnable request collection is in **`http/library.http`** (IntelliJ HTTP Client, environment `dev`).
-
-| Method | Path | Who |
-|---|---|---|
-| GET | `/books?q=&category=` | public |
-| GET | `/books/{id}` | public |
-| GET | `/books/{id}/copies` | public |
-| POST / DELETE | `/session` | log in / log out |
-| POST | `/loans` | staff (201, 400, 401, 403, 404, 409) |
-| GET | `/loans/{id}`, `/loans/overdue` | staff |
-| PUT | `/loans/{id}/return` | staff (idempotent) |
-| GET | `/members/{id}`, `/members/{id}/loans` | staff |
+| `LoanConcurrencyIT` | When 2 or 8 librarians lend the same copy at the same moment, exactly one succeeds; when 8 return the same loan, it is closed exactly once. |
+| `LoanTransactionIT` | If creating the loan fails, the copy goes back to "available"; plus double returns, the loan limit, deactivated members, lost copies and late dates, against a real database. |
+| `BookRepositoryIT` | Catalogue search really works on a database: by title, author and category, with correct copy counts, and a search text can never act as an SQL command. |
+| `LoanServiceTest` | The lending and return rules, step by step, without a database (the data layer is simulated with Mockito). |
+| `AuthServiceTest` | Login accepts the right password and refuses wrong, unknown or disabled accounts; passwords are stored scrambled with BCrypt. |
+| `CatalogServiceTest` | Only administrators can change the catalogue; bad input gives a clear message per field; a duplicate ISBN or barcode is refused. |
+| `MemberServiceTest` | Members get numbers like `M-00042`; an email address can only be registered once; only administrators can deactivate a member. |
+| `UserAdminServiceTest` | Staff passwords are only stored scrambled; a username can only be used once; an administrator cannot disable their own account. |
+| `LoanApiTest` | The loans API answers with the right status codes (201, 400, 401, 403, 404, 409, 415) and never shows internal error details. |
+| `BookApiTest` | The public books API returns the right data in JSON, and a clear 404 for an unknown book. |
+| `SecurityFiltersTest` | A form sent without its security token is refused, and a librarian cannot open the administrator pages. |
 
 ---
 
-## Design
+## 7. The REST API (for programs)
 
-### Request path
+Base address: `http://localhost:8080/library/api`. Data is sent and received as JSON.
+
+| Method | Address | Who may call it | What it does |
+|---|---|---|---|
+| GET | `/books?q=…&category=…` | anyone | search books |
+| GET | `/books/{id}` | anyone | one book |
+| GET | `/books/{id}/copies` | anyone | the copies of a book and their status |
+| POST / DELETE | `/session` | anyone | log in / log out |
+| POST | `/loans` | staff | lend a copy (201 when created, 409 if the copy is not available) |
+| GET | `/loans/{id}`, `/loans/overdue` | staff | one loan / all late loans |
+| PUT | `/loans/{id}/return` | staff | return a copy (safe to repeat) |
+| GET | `/members/{id}`, `/members/{id}/loans` | staff | a member / their loan history |
+
+- **Details, with real example answers:** [`docs/api.md`](docs/api.md).
+- **Ready-to-run requests:** [`http/library.http`](http/library.http), for IntelliJ's HTTP client.
+
+**What the status codes mean:**
+
+| Code | Meaning |
+|---|---|
+| 200 | OK |
+| 201 | Created |
+| 204 | Done, nothing to return |
+| 400 | Your input is wrong |
+| 401 | Please log in |
+| 403 | You are not allowed |
+| 404 | Not found |
+| 409 | Conflicts with the current state (for example, the copy is already on loan) |
+| 415 | Wrong data format |
+
+---
+
+## 8. How the code is organised
+
+The code is split into **layers**. Each layer only talks to the one below it.
 
 ```
-Browser ──HTTP──▶ WildFly (Undertow)
-                    │  filters, in web.xml order:
-                    │  RequestLogging → SecurityHeaders → ErrorHandling
-                    │    → Authentication (/librarian/*, /admin/*) → Csrf
-                    ▼
-         ┌──────────────────────────┐        ┌────────────────────────────┐
-         │ Servlet (web/*Servlet)   │        │ JAX-RS resource (rest/*)   │   ← HTTP translation only
-         │  forward → JSP (WEB-INF) │        │  DTO ⇄ JSON (JSON-B)       │
-         │  redirect after POST     │        │  ExceptionMappers → JSON   │
-         └────────────┬─────────────┘        └──────────────┬─────────────┘
-                      └──────────────┬──────────────────────┘
-                                     ▼
-                     Service EJB (service/*Service)            ← business rules, Authz role checks,
-                     @Stateless, @Transactional methods          validation, DTO mapping, transactions
-                                     ▼
-                     Repository EJB (repository/*Repository)   ← the ONLY place with EntityManager / JPQL
-                                     ▼
-                     JPA (Hibernate) ─▶ datasource LibraryDS (H2) | LibraryProdDS (PostgreSQL)
+  Browser                         Program (API client)
+     │                                    │
+     ▼                                    ▼
+  Web layer                        API layer
+  (servlets + JSP pages)           (JAX-RS resources)        ← read the request, send the answer
+     └────────────────┬───────────────────┘
+                      ▼
+            Service layer (EJB)      ← business rules, permission checks, transactions
+                      ▼
+            Repository layer         ← the ONLY place that talks to the database
+                      ▼
+            Database: H2 (development) or PostgreSQL (production)
 ```
 
-### Classes and scopes
+Before reaching the web layer, each request passes through **filters**, in this order:
+1. log the request;
+2. add browser security headers;
+3. turn errors into clear pages;
+4. check the login for staff pages;
+5. check the form security token.
 
-| Class(es) | Kind / scope | Why this scope |
+### The main classes and why they have this "scope"
+
+A **scope** says how long an object lives and who shares it.
+
+| Class | Scope | Why |
 |---|---|---|
-| `CatalogService`, `LoanService`, `MemberService`, `PolicyService`, `UserAdminService`, `AuthService` | `@Stateless` EJB | They hold no per-user state between calls, so any pooled instance can serve any request. Container-managed transactions: each public method is one transaction, marked `@Transactional` on the write methods. |
-| `BookRepository`, `CopyRepository`, `LoanRepository`, `MemberRepository`, `CategoryRepository`, `LoanPolicyRepository`, `UserRepository` | `@Stateless` EJB with `@PersistenceContext(unitName = "libraryPU")` | Stateless data access; they join the caller's transaction (REQUIRED). This is the only code that touches `EntityManager`. |
-| `CheckoutDesk` | `@SessionScoped` CDI bean (Serializable) | A librarian selects a member once and then lends several copies, each scan being a separate request. The selected member and the "lent at this desk" list must survive between requests and belong to this librarian only. Request scope would forget the member; application scope would share one desk between all librarians. |
-| `DemoDataSeeder` | `@Singleton @Startup` EJB | Must run exactly once per start, before the first request, as a single instance so two seeders can't race. It is code rather than `import.sql` because passwords are BCrypt-hashed at runtime. |
-| Servlets (`web/*Servlet`), filters, JAX-RS resources | container-managed | Thin HTTP adapters. Services are injected with `@Inject`. |
-| `LibraryException` and subclasses | `@ApplicationException(rollback = true)` | A business error rolls the transaction back **and** reaches the caller unwrapped, not as `EJBException`, so the web and API layers can map it to 400/401/403/404/409. |
+| The 6 services (`LoanService`, `CatalogService`, `MemberService`, `AuthService`, `UserAdminService`, `PolicyService`) | `@Stateless` | They keep no memory between calls, so the server can reuse any instance for any request. Each method that changes data runs as one **transaction** (`@Transactional`). |
+| The 7 repositories (`BookRepository`, `CopyRepository`, `LoanRepository`, …) | `@Stateless` | Same reason. They are the only classes that use the database (`EntityManager`), always with **named parameters**, never by gluing text together. |
+| `CheckoutDesk` | `@SessionScoped` | A librarian chooses a member once, then lends several copies one after another. The chosen member must be remembered between those requests, for this librarian only. |
+| `DemoDataSeeder` | `@Singleton @Startup` | Runs exactly once when the server starts, as a single instance, to create the sample data. |
 
-Transactions are declared on service methods, never on servlets or repositories. `LoanService.borrow` and `LoanService.returnLoan` are the central `@Transactional` methods.
+Business errors ("not found", "already taken", "not available") are Java exceptions marked `@ApplicationException(rollback = true)`. They cancel the transaction **and** reach the web and API layers unchanged, so those layers can show the right message and status code.
 
-### Data model
+### The data
 
-There are 7 entities: `Category`, `Book`, `Copy`, `Member`, `Loan`, `LoanPolicy` and `User`. There are four one-to-many relationships, each mapped as `@ManyToOne` (owning side) plus `@OneToMany(mappedBy)`: Category–Book, Book–Copy, Copy–Loan and Member–Loan. See `docs/erd.md`; the reasoning is in `docs/design-note.md`.
+There are **7 tables**: categories, books, copies, members, loans, the loan policy and staff users. They are linked like this:
+- a **category** has many **books**;
+- a **book** has many **copies**;
+- a **copy** has many **loans** over time;
+- a **member** has many **loans**.
 
-### The hard part: copies, borrow and return
+The diagram is in [`docs/erd.md`](docs/erd.md), and the design reasoning is in [`docs/design-note.md`](docs/design-note.md).
 
-**Borrow** (`LoanService.borrow`) is one transaction:
+---
 
-1. `SELECT ... FOR UPDATE` on the member, then check they are active and under the loan limit. The row lock serialises two checkouts for the same member.
-2. Claim the copy: `UPDATE Copy SET status = ON_LOAN WHERE id = :id AND status = AVAILABLE` (`CopyRepository.markOnLoanIfAvailable`).
-   - 1 row updated: this transaction owns the copy.
-   - 0 rows updated: someone else got it first → `CopyNotAvailableException` → 409.
-3. Insert the loan. If this fails, the whole transaction rolls back and the copy is AVAILABLE again.
+## 9. Security, in short
 
-**Return** (`LoanService.returnLoan`) runs `UPDATE Loan SET returnedAt = :now WHERE id = :id AND returnedAt IS NULL`.
-- Only the call that updates 1 row puts the copy back on the shelf.
-- A double submit or a second librarian updates 0 rows and gets `alreadyReturned = true`. Nothing changes.
+- **Passwords:** stored only as **BCrypt** hashes, a one-way scramble. Even the database owner cannot read them.
+- **Login:** gives a fresh session, so an old stolen session ID is useless. **Logout** destroys the session on the server.
+- **Permissions:** checked **on the server, in the service layer**, for both the web pages and the API. Hiding a button is never the only protection.
+- **Forms:** every form carries a secret **CSRF token**, so another website cannot submit forms in a librarian's name.
+- **Escaping:** everything users type is escaped before display, so typed HTML or JavaScript is shown as plain text.
+- **Errors:** users never see technical error details or stack traces.
+- **Secrets:** no password is stored in the code or in git.
 
-**Why a conditional UPDATE?** The availability test and the write are one SQL statement, so no interleaving can pass the test twice: the database serialises the two UPDATEs on the row, and the second one no longer matches. It behaves the same on H2 and PostgreSQL, needs no retry loop, and holds the row lock only for the rest of a short transaction.
+Where each check lives in the code: [`docs/security.md`](docs/security.md).
 
-**Alternatives considered:**
-- **Pessimistic lock** (`SELECT ... FOR UPDATE` on the copy, then check in Java): correct too, but more code and more lock time.
-- **Optimistic locking alone** (`@Version` plus a retry): needs retry logic, and the retry would re-check the status anyway.
+---
 
-**Trade-off:** part of the business rule ("only an available copy can be lent") lives in a query, which is easier to miss when reading the Java. That is why it sits in a single repository method with a comment, and why the tests and the mutation check guard it.
+## 10. Known limitations
 
-**Defence in depth:**
-- `@Version` on `Copy`, `Loan` and `LoanPolicy` protects against lost updates from ordinary entity edits.
-- In PostgreSQL, a partial unique index lets the database itself reject a second open loan for the same copy.
+- **No HTTPS** in the provided setup. On a real server, put it behind HTTPS and switch on the `Secure` cookie option, as described in the checklist.
+- **Members cannot log in** to see their own loans; the brief does not ask for it.
+- **Not done** (optional "stretch" goals): fines, a reservation queue, importing the old spreadsheet. Late loans are shown on screen; no emails are sent.
+- **Rare duplicate case:** if two administrators add a book with the same ISBN at the exact same instant, the database still refuses the duplicate, but that person sees a general error page instead of the friendly "already taken" message.
+- **Nothing is deleted:** books, categories and members are never removed. Copies are marked "lost" and members "deactivated", so the loan history stays complete.
+- **The "two librarians at once" test runs automatically on H2.** On PostgreSQL it was checked by hand (8 simultaneous requests: 1 success, 7 refusals).
+- **One time zone:** dates use the server's time zone (`Africa/Tunis`), since the library has a single location.
 
-## Known limitations
+---
 
-- **No HTTPS** in the provided Docker setup. Behind a TLS reverse proxy, set `<secure>true</secure>` in `web.xml` (see the checklist).
-- **Members don't log in**, by design for this brief. There is no self-service view of one's own loans.
-- **No fines, no reservation queue, no CSV import of the old spreadsheet.** These stretch goals were not done. Overdue notices are an on-screen list, not emails.
-- **Rare duplicate race.** Duplicates (ISBN, barcode, email, username) are checked before insert. If two admins insert the same ISBN at the very same moment, the database's unique constraint stops the second one, but that request gets a generic 500 error page rather than the friendly 409 message. No duplicate can be stored.
-- **No delete for books, categories or members.** Copies can be marked lost and members deactivated instead, which keeps loan history intact.
-- **Concurrency is tested automatically on H2 only.** On PostgreSQL it was verified by hand: 8 parallel API borrows of one copy gave 1 × 201 and 7 × 409, with one open loan in the database.
-- **Time zone.** All dates and times use the server's time zone (set to `Africa/Tunis` in `docker-compose.yml`). The library has one location, so local time is sufficient; it is not converted per user.
-- **The API uses the same session cookie as the web pages**, so there are no API tokens. This suits a browser client on the same site.
+## 11. Glossary
 
-## Repository layout
+| Word | Meaning |
+|---|---|
+| **Jakarta EE** | The standard Java toolkit for business web applications. This project uses version 11. |
+| **WildFly** | The server program that runs the application (version 41). |
+| **WAR file** | The packaged application, a single file you put on the server (`library.war`). |
+| **Maven** | The tool that compiles the code, runs the tests and builds the WAR. |
+| **Docker** | Runs programs (the server, the database) in isolated "containers", so nothing has to be installed by hand. |
+| **Servlet / JSP / JSTL** | Servlets receive the browser's requests; JSP pages produce the HTML; JSTL provides the tags used inside JSP pages instead of Java code. |
+| **EJB** | A Java class managed by the server, which adds transactions and permission checks around it. |
+| **JPA / Hibernate** | Turns Java objects into database rows and back. **JPQL** is its query language. |
+| **H2 / PostgreSQL** | Two databases: H2 is tiny and used for development and tests; PostgreSQL is used in production. |
+| **REST API / JSON** | A way for programs to use the application over HTTP; JSON is the text format of the data. |
+| **Transaction** | A group of database changes applied all together, or not at all. |
+| **Idempotent** | Doing it twice has the same result as doing it once (like returning a copy twice). |
+| **DTO** | A small data object sent to the pages or the API, instead of the internal database object. |
+| **BCrypt** | A slow, one-way way to scramble passwords, so they cannot be recovered. |
+| **CSRF token** | A secret value in each form that proves the form came from this site. |
+| **Smoke test** | A quick end-to-end check that the main features work on a running server. |
+
+---
+
+## 12. Where things are
 
 ```
-docs/                  design-note.md, erd.md, api.md, security.md, sql-log.md, plans/ (execution plan)
-deploy/                docker-compose.yml, wildfly-dev/, wildfly-prod/, postgres/schema-postgresql.sql,
-                       .env.example, smoke-test.sh
-http/                  library.http + http-client.env.json (IntelliJ HTTP Client)
+submission/            library.war (ready to deploy) and README.pdf
+docs/                  design note, data diagram (erd.md), API (api.md), security (security.md),
+                       SQL log example (sql-log.md), plans/ (how the work was planned)
+deploy/                Docker setup for development and production, database schema, smoke test
+http/                  ready-to-run API requests (IntelliJ HTTP client)
 src/main/java/com/course/library/
-    model/             JPA entities
-    repository/        @Stateless repositories (EntityManager, JPQL)
-    service/           @Stateless services, CheckoutDesk, DemoDataSeeder, exceptions, Authz
-    dto/               records for the views and the API, validated forms
-    web/               servlets, filters, helpers
-    rest/              JAX-RS application, resources, exception mappers
-src/main/resources-dev|prod/META-INF/persistence.xml
-src/main/webapp/       WEB-INF/views/*.jsp, WEB-INF/tags/shelf.tag (the spine shelf), web.xml, beans.xml,
-                       static/style.css (the whole visual system, plain CSS)
-src/test/              unit, integration (*IT) and REST tests; testPU persistence.xml
-PRODUCTION_CHECKLIST.md · AI_USAGE.md · PRODUCT.md (who the UI is for, used for the redesign)
+    model/             the database objects (entities)
+    repository/        database access (the only place with queries)
+    service/           business rules, permissions, transactions
+    dto/               the data objects sent to pages and the API
+    web/               servlets and filters (web pages)
+    rest/              the REST API
+src/main/webapp/       JSP pages, the spine shelf tag, the stylesheet
+src/test/              the 92 automatic tests
+PRODUCTION_CHECKLIST.md   production checks, with evidence
+AI_USAGE.md               how AI was used in this project
+PRODUCT.md                who the interface is for (used for the design)
 ```
